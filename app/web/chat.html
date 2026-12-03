@@ -1,0 +1,28 @@
+  <dialog class="chat" id="catalog-chat" aria-labelledby="chat-heading">
+    <header class="chat-header">
+      <h2 id="chat-heading">Подбор напольных покрытий</h2>
+      <form method="dialog"><button type="submit" id="chat-close">Закрыть</button></form>
+    </header>
+
+    <div id="conversation" class="conversation" role="log" aria-label="Сообщения чата">
+      <p id="chat-empty" class="empty">Опишите, что ищете. К сообщению можно приложить фото и аудиофайл.</p>
+    </div>
+
+    <form id="composer" class="composer" action="/api/chat/search" method="post" enctype="multipart/form-data">
+      <fieldset id="draft-fields">
+        <label for="chat-text">Сообщение</label>
+        <textarea id="chat-text" name="text" rows="3" placeholder="Например, подберите покрытие по моему фото"></textarea>
+        <div id="attachments" class="attachments" aria-label="Вложения" aria-live="polite" hidden></div>
+        <div class="actions">
+          <div class="pickers">
+            <button type="button" data-pick="image">Фото</button>
+            <button type="button" data-pick="audio">Аудиофайл</button>
+          </div>
+          <button type="submit" id="chat-send" class="send" disabled>Отправить</button>
+        </div>
+        <input type="file" name="image" accept="image/*" aria-label="Выбрать фото" hidden>
+        <input type="file" name="audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac,.aac" aria-label="Выбрать аудиофайл" hidden>
+      </fieldset>
+      <p id="chat-status" class="chat-status" role="status" hidden></p>
+    </form>
+  </dialog>

@@ -34,8 +34,10 @@ services:
     environment:
       <<: *database-env
       QDRANT_URL: http://qdrant:6333
+      CHAT_UPLOAD_DIR: /upload
     volumes:
       - ../data/ru/prod:/data/ru/prod:ro
+      - ../upload:/upload
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/healthz', timeout=2).close()"]
       interval: 3s

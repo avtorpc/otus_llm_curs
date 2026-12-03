@@ -12,14 +12,17 @@ from psycopg.rows import dict_row
 
 from admin_auth import SESSION_COOKIE, SESSION_LIFETIME, authenticate, configured_password, has_session, new_session, verify_credentials
 from catalog_controller import router as catalog_router
+from chat_controller import chat_lifespan, router as chat_router
 from search_registry import get_search_bundle
 
 
-app = FastAPI()
+app = FastAPI(lifespan=chat_lifespan)
 web = Path(__file__).with_name("web")
 app.mount("/admin/assets", StaticFiles(directory=web / "assets"), name="admin-assets")
 app.mount("/catalog/assets", StaticFiles(directory=web / "catalog_assets"), name="catalog-assets")
+app.mount("/chat/assets", StaticFiles(directory=web / "chat_assets"), name="chat-assets")
 app.include_router(catalog_router)
+app.include_router(chat_router)
 login_template = Template((web / "login.html").read_text(encoding="utf-8"))
 
 
@@ -40,6 +43,11 @@ def health():
 @app.get("/", include_in_schema=False)
 def root():
     return RedirectResponse("/admin/")
+
+
+@app.get("/chat/", include_in_schema=False)
+def chat_page():
+    return RedirectResponse("/catalog/?chat=open")
 
 
 @app.get("/admin/", include_in_schema=False)

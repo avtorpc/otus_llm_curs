@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 web = Path(__file__).with_name("web")
 page = Template((web / "catalog.html").read_text(encoding="utf-8"))
+chat_panel = (web / "chat.html").read_text(encoding="utf-8")
 gallery_page = Template((web / "gallery.html").read_text(encoding="utf-8"))
 image_dir = Path(os.environ.get("CATALOG_IMAGE_DIR", "/data/ru/prod")).resolve()
 image_types = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
@@ -116,7 +117,8 @@ def catalog_tree():
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn, psycopg.OperationalError):
         content = '<p class="catalog-message" role="status">Каталог временно недоступен. Обновите страницу позже.</p>'
         status_code = 503
-    return HTMLResponse(page.substitute(tree=content), status_code=status_code, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(page.substitute(tree=content, chat_panel=chat_panel), status_code=status_code,
+                        headers={"Cache-Control": "no-store"})
 
 
 def image_path(filename: str) -> Path | None:
