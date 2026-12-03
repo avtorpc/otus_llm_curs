@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Каталог напольных покрытий</title>
+  <link rel="stylesheet" href="/catalog/assets/catalog.css">
+  <script defer src="/catalog/assets/gallery.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Каталог напольных покрытий</h1>
+    <div class="catalog-tree">$tree</div>
+  </main>
+  <dialog id="gallery-dialog" class="gallery-dialog" aria-labelledby="gallery-dialog-title">
+    <header class="gallery-toolbar">
+      <p id="gallery-dialog-title">Галерея</p>
+      <form method="dialog">
+        <button type="submit" autofocus>Закрыть</button>
+      </form>
+    </header>
+    <div id="gallery-content" class="gallery-content"></div>
+  </dialog>
+</body>
+</html>

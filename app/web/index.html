@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Импорт каталога</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script defer src="/admin/assets/admin.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Импорт каталога</h1>
+        <p>Источник данных <code>data/ru/</code></p>
+        <p><a href="/catalog/">Открыть дерево каталога</a></p>
+      </div>
+      <button id="import" type="button" disabled>Загрузить каталог</button>
+    </header>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Состояние</h2>
+      <p id="status" role="status">Проверяем состояние импорта…</p>
+      <p>Рабочая таблица <code id="active-table">—</code></p>
+      <p id="error" role="alert" hidden></p>
+    </section>
+
+    <section aria-labelledby="progress-heading">
+      <h2 id="progress-heading">Журнал импорта</h2>
+      <ol id="events"></ol>
+    </section>
+
+    <section id="summary" aria-labelledby="summary-heading" hidden>
+      <h2 id="summary-heading">Итоги импорта</h2>
+      <dl id="metrics"></dl>
+      <details>
+        <summary>Количество товаров по предложениям</summary>
+        <table>
+          <thead><tr><th scope="col">Код</th><th scope="col">Предложение</th><th scope="col">Товары</th></tr></thead>
+          <tbody id="offers"></tbody>
+        </table>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
