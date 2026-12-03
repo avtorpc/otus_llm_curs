@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from catalog_parser import CatalogNode, CatalogParser
+from search_registry import enqueue_active_catalog
 
 
 log = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ def import_catalog(connection, progress, job):
             """UPDATE api.catalog_import_job SET status = 'succeeded', finished_at = clock_timestamp(),
                summary = %s WHERE id = %s""", (Jsonb(summary), job_id),
         )
+        enqueue_active_catalog(connection)
 
 
 def run_worker(connection, progress):
@@ -99,6 +101,7 @@ def run_worker(connection, progress):
         time.sleep(2)
     with connection.transaction():
         connection.execute(Path(__file__).with_name("catalog.sql").read_text(encoding="utf-8"))
+        enqueue_active_catalog(connection)
         connection.execute(
             """UPDATE api.catalog_import_job SET status = 'queued', started_at = NULL,
                events = events || jsonb_build_array(jsonb_build_object('time', clock_timestamp(),

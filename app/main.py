@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 
 from admin_auth import SESSION_COOKIE, SESSION_LIFETIME, authenticate, configured_password, has_session, new_session, verify_credentials
 from catalog_controller import router as catalog_router
+from search_registry import get_search_bundle
 
 
 app = FastAPI()
@@ -77,8 +78,41 @@ async def admin_login(request: Request):
 def latest_import():
     with psycopg.connect(row_factory=dict_row) as db:
         result = db.execute("SELECT * FROM api.catalog_import_job WHERE locale = 'ru' ORDER BY id DESC LIMIT 1").fetchone()
-        active = db.execute("SELECT catalog_table_name FROM api.value_catalog WHERE locale = 'ru'").fetchone()
-    return {"job": result, "active_table": active["catalog_table_name"] if active else None}
+        active = db.execute("SELECT catalog_table_name, job_id FROM api.value_catalog WHERE locale = 'ru'").fetchone()
+        index_job = db.execute("SELECT * FROM api.search_index_job WHERE catalog_job_id = %s",
+                               (active["job_id"],)).fetchone() if active else None
+        search_bundle = get_search_bundle(db)
+    return {"job": result, "active_table": active["catalog_table_name"] if active else None,
+            "index_job": index_job, "search_bundle": search_bundle}
+
+
+@app.post("/api/admin/catalog/search/retry", status_code=202, dependencies=[Depends(authenticate)])
+def retry_search_index(x_catalog_action: Annotated[str | None, Header()] = None):
+    if x_catalog_action != "retry-index":
+        raise HTTPException(403, "Запустите повторную индексацию из админки")
+    with psycopg.connect(row_factory=dict_row) as db:
+        job = db.execute("""UPDATE api.search_index_job AS j SET status = 'queued', error = NULL,
+                            phase = NULL, processed = NULL, total = NULL, finished_at = NULL
+                            FROM api.value_catalog AS c WHERE c.locale = 'ru' AND c.job_id = j.catalog_job_id
+                              AND j.status = 'failed' RETURNING j.catalog_job_id""").fetchone()
+    if not job:
+        raise HTTPException(409, "Нет завершившейся ошибкой индексации для перезапуска")
+    return job
+
+
+@app.post("/api/admin/catalog/search/rollback", dependencies=[Depends(authenticate)])
+def rollback_search_index(x_catalog_action: Annotated[str | None, Header()] = None):
+    if x_catalog_action != "rollback-index":
+        raise HTTPException(403, "Переключите поисковый комплект из админки")
+    with psycopg.connect(row_factory=dict_row) as db:
+        state = db.execute("""UPDATE api.search_index_state AS s SET active_job_id = previous_job_id,
+                              previous_job_id = active_job_id, activated_at = clock_timestamp()
+                              WHERE s.locale = 'ru' AND previous_job_id IS NOT NULL AND NOT EXISTS (
+                                  SELECT FROM api.search_index_job AS j WHERE j.locale = s.locale
+                                  AND j.status IN ('queued', 'running')) RETURNING active_job_id""").fetchone()
+    if not state:
+        raise HTTPException(409, "Предыдущий комплект отсутствует или ещё идёт индексация")
+    return state
 
 
 @app.post("/api/admin/catalog/imports", status_code=202, dependencies=[Depends(authenticate)])

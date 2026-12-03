@@ -56,3 +56,30 @@ CREATE TABLE IF NOT EXISTS api.catalog_template (
 );
 
 CREATE INDEX IF NOT EXISTS catalog_template_parent_idx ON api.catalog_template (razdel_parent);
+
+CREATE TABLE IF NOT EXISTS api.search_index_job (
+    catalog_job_id bigint PRIMARY KEY REFERENCES api.catalog_import_job (id),
+    locale text NOT NULL,
+    catalog_table_name text NOT NULL,
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'superseded')),
+    phase text,
+    processed integer,
+    total integer,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    finished_at timestamptz,
+    text_collection text,
+    image_collection text,
+    book_collection text,
+    summary jsonb,
+    error text
+);
+
+CREATE INDEX IF NOT EXISTS search_index_queue_idx ON api.search_index_job (catalog_job_id) WHERE status = 'queued';
+
+CREATE TABLE IF NOT EXISTS api.search_index_state (
+    locale text PRIMARY KEY,
+    active_job_id bigint NOT NULL REFERENCES api.search_index_job (catalog_job_id),
+    previous_job_id bigint REFERENCES api.search_index_job (catalog_job_id),
+    activated_at timestamptz NOT NULL DEFAULT now()
+);

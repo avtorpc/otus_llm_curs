@@ -17,29 +17,43 @@
       </div>
       <button id="import" type="button" disabled>Загрузить каталог</button>
     </header>
+    <p id="request-error" class="error-message" role="alert" hidden></p>
 
     <section aria-labelledby="status-heading">
       <h2 id="status-heading">Состояние</h2>
-      <p id="status" role="status">Проверяем состояние импорта…</p>
-      <p>Рабочая таблица <code id="active-table">—</code></p>
-      <p id="error" role="alert" hidden></p>
+      <p id="status" class="is-loading" role="status">Проверяем состояние импорта…</p>
+      <p id="active-table-row" hidden>Рабочая таблица <code id="active-table"></code></p>
+      <p id="error" class="error-message" role="alert" hidden></p>
     </section>
 
     <section aria-labelledby="progress-heading">
       <h2 id="progress-heading">Журнал импорта</h2>
       <ol id="events"></ol>
+      <p id="journal-status" class="is-loading" role="status">Проверяем журнал…</p>
     </section>
 
-    <section id="summary" aria-labelledby="summary-heading" hidden>
+    <section aria-labelledby="summary-heading">
       <h2 id="summary-heading">Итоги импорта</h2>
-      <dl id="metrics"></dl>
-      <details>
-        <summary>Количество товаров по предложениям</summary>
-        <table>
-          <thead><tr><th scope="col">Код</th><th scope="col">Предложение</th><th scope="col">Товары</th></tr></thead>
-          <tbody id="offers"></tbody>
-        </table>
-      </details>
+      <p id="summary-status" class="is-loading" role="status">Проверяем итоги…</p>
+      <div id="summary" hidden>
+        <dl id="metrics"></dl>
+        <details>
+          <summary>Количество товаров по предложениям</summary>
+          <table>
+            <thead><tr><th scope="col">Код</th><th scope="col">Предложение</th><th scope="col">Товары</th></tr></thead>
+            <tbody id="offers"></tbody>
+          </table>
+        </details>
+      </div>
+    </section>
+
+    <section aria-labelledby="search-heading">
+      <h2 id="search-heading">Индекс Qdrant</h2>
+      <p id="index-status" class="is-loading" role="status">Проверяем состояние индексации…</p>
+      <p id="search-table-row" hidden>Каталог для поиска <code id="search-table"></code></p>
+      <p id="index-error" class="error-message" role="alert" hidden></p>
+      <dl id="index-metrics" hidden></dl>
+      <button id="retry-index" type="button" hidden>Повторить индексацию</button>
     </section>
   </main>
 </body>

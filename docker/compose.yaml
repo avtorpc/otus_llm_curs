@@ -65,6 +65,31 @@ services:
     networks:
       - storage
 
+  indexer:
+    build:
+      <<: *catalog-build
+      target: indexer
+    command: ["python", "-m", "search_worker"]
+    restart: unless-stopped
+    environment:
+      <<: *database-env
+      QDRANT_URL: http://qdrant:6333
+      DATA_DIR: /data/ru
+      EMBEDDING_CACHE_DIR: /model-cache
+      TECH_BOOK_FILENAME: ${TECH_BOOK_FILENAME:-FINEX_Product_Book_V03.pdf}
+      HF_HUB_DISABLE_XET: "1"
+    volumes:
+      - ../data/ru:/data/ru:ro
+      - embedding_cache:/model-cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    networks:
+      - storage
+      - model_download
+
   postgres:
     image: postgres:17
     ports:
@@ -94,9 +119,11 @@ services:
 networks:
   web:
   pgadmin_access:
+  model_download:
   storage:
     internal: true
 
 volumes:
   postgres_data:
   qdrant_data:
+  embedding_cache:

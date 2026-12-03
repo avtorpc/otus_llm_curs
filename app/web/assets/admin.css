@@ -15,8 +15,12 @@ code { overflow-wrap: anywhere; }
 button { border: 0; border-radius: .45rem; padding: .8rem 1.1rem; background: #215847; color: white; font: inherit; font-weight: 650; cursor: pointer; }
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible, summary:focus-visible { outline: 2px solid #215847; outline-offset: 3px; }
-#error { color: #9c2a22; }
+.error-message { color: #9c2a22; }
 #events { padding-left: 1.6rem; margin: 0; }
+.is-loading:not([hidden]) { display: flex; align-items: center; gap: .55rem; min-height: 1.5rem; }
+.is-loading::before { content: ""; flex: 0 0 .85rem; width: .85rem; height: .85rem; border: 2px solid #d5ddd7; border-top-color: #215847; border-radius: 50%; animation: load-spin .8s linear infinite; }
+@keyframes load-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-loading::before { animation: none; } }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .35rem 1rem; }
 dd { margin: 0; font-weight: 700; }
 table { width: 100%; margin-top: .75rem; border-collapse: collapse; }

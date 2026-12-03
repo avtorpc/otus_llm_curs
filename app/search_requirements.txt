@@ -1,0 +1,2 @@
+fastembed==0.9.1
+pdfplumber>=0.11,<1
