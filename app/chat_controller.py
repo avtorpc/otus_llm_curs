@@ -9,10 +9,13 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+
+from chat_pipeline import process_chat
+from chat_reasoning import ChatProcessingError
 
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -28,12 +31,13 @@ MEDIA_TYPES = {
               ".ogg": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".webm": "audio/webm"},
 }
 MESSAGE_QUERY = """
-    SELECT m.id, m.role, m.text, m.created_at,
+    SELECT m.id, m.role, m.text, m.created_at, run.message_id AS reply_to_message_id,
+           COALESCE(run.sources, '[]'::jsonb) AS sources,
            COALESCE((SELECT jsonb_agg(jsonb_build_object(
                'id', a.id, 'kind', a.kind, 'filename', a.filename, 'media_type', a.media_type,
                'size_bytes', a.size_bytes, 'url', '/api/chat/attachments/' || a.id::text) ORDER BY a.kind DESC)
              FROM chat.attachments AS a WHERE a.message_id = m.id), '[]'::jsonb) AS attachments
-    FROM chat.messages AS m
+    FROM chat.messages AS m LEFT JOIN chat.search_runs AS run ON run.answer_message_id = m.id
     WHERE m.conversation_id = %s
 """
 
@@ -173,8 +177,14 @@ async def submit_message(request: Request, response: Response):
         if not text and not files:
             raise HTTPException(422, "Введите текст или добавьте вложение.")
         message, token = await run_in_threadpool(save_message, request.cookies.get(COOKIE_NAME), request_id, text, files)
+    try:
+        assistant = await run_in_threadpool(process_chat, message, UPLOAD_DIR)
+    except ChatProcessingError as error:
+        failure = JSONResponse({"detail": str(error)}, status_code=error.status_code)
+        set_chat_cookie(request, failure, token)
+        return failure
     set_chat_cookie(request, response, token)
-    return {"message": message, "answer": None}
+    return {"message": message, "answer": assistant["text"], "assistant": assistant}
 
 
 @router.get("/attachments/{attachment_id}", response_class=FileResponse)

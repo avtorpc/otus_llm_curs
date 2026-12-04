@@ -28,3 +28,15 @@ CREATE TABLE IF NOT EXISTS chat.attachments (
     size_bytes bigint NOT NULL CHECK (size_bytes > 0),
     UNIQUE (message_id, kind)
 );
+
+CREATE TABLE IF NOT EXISTS chat.search_runs (
+    message_id bigint PRIMARY KEY REFERENCES chat.messages (id),
+    answer_message_id bigint UNIQUE REFERENCES chat.messages (id),
+    status text NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
+    transcript text,
+    route text CHECK (route IN ('search', 'direct_reply', 'clarify')),
+    catalog_job_id bigint,
+    sources jsonb NOT NULL DEFAULT '[]',
+    error text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);

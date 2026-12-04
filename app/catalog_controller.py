@@ -96,7 +96,8 @@ def render_tree(rows) -> str:
             gallery_link = (f'<a class="gallery-link" href="{gallery_url}" aria-haspopup="dialog" '
                             f'aria-label="Открыть галерею: {name}" title="Открыть галерею">'
                             '<span class="image-icon" aria-hidden="true"></span></a>')
-            entries.append(f'<li data-type="{kind}" data-id="{item_id}"{optional}>{body}{gallery_link}</li>')
+            entries.append(f'<li id="razdel_{item_id}" data-type="{kind}" data-id="{item_id}"{optional}>'
+                           f'{body}{gallery_link}</li>')
         if not entries:
             return ""
         return f'<ul class="level-{level}">{"".join(entries)}</ul>'

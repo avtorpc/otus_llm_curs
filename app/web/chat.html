@@ -1,6 +1,11 @@
-  <dialog class="chat" id="catalog-chat" aria-labelledby="chat-heading">
+  <dialog class="chat" id="catalog-chat" aria-label="Чат">
+    <div id="chat-resize" class="chat-resize" role="slider" tabindex="0"
+         aria-label="Высота окна чата" aria-orientation="vertical" aria-valuenow="0"
+         title="Потяните вверх или вниз, чтобы изменить высоту">
+      <span aria-hidden="true"></span>
+    </div>
     <header class="chat-header">
-      <h2 id="chat-heading">Подбор напольных покрытий</h2>
+      <button type="button" id="chat-toggle-all" aria-controls="conversation" disabled>Развернуть все</button>
       <form method="dialog"><button type="submit" id="chat-close">Закрыть</button></form>
     </header>
 

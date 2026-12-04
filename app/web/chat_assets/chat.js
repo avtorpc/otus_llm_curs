@@ -1,5 +1,7 @@
 const chatPanel = document.querySelector("#catalog-chat");
 const chatLauncher = document.querySelector("#chat-launcher");
+const chatResize = document.querySelector("#chat-resize");
+const toggleAllTurns = document.querySelector("#chat-toggle-all");
 const composer = document.querySelector("#composer");
 const fields = document.querySelector("#draft-fields");
 const textField = document.querySelector("#chat-text");
@@ -17,11 +19,57 @@ let sending = false;
 let loadingHistory = false;
 let historyLoaded = false;
 let draftRequestId;
-const shownMessages = new Set();
+const chatTurns = new Map();
+let chatDrag;
+
+function chatHeightBounds() {
+  const {minHeight, maxHeight} = getComputedStyle(chatPanel);
+  return {min: parseFloat(minHeight), max: parseFloat(maxHeight)};
+}
+
+function updateChatResize() {
+  if (!chatPanel.open) return;
+  const {min, max} = chatHeightBounds();
+  const height = Math.round(chatPanel.getBoundingClientRect().height);
+  chatResize.setAttribute("aria-valuemin", Math.round(min));
+  chatResize.setAttribute("aria-valuemax", Math.round(max));
+  chatResize.setAttribute("aria-valuenow", height);
+  chatResize.setAttribute("aria-valuetext", `${height} пикселей`);
+}
+
+function resizeChat(height) {
+  const {min, max} = chatHeightBounds();
+  const wasAtBottom = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight <= 2;
+  chatPanel.style.height = `${Math.min(max, Math.max(min, height))}px`;
+  if (wasAtBottom) conversation.scrollTop = conversation.scrollHeight;
+  updateChatResize();
+}
+
+chatResize.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  chatDrag = {id: event.pointerId, y: event.clientY, height: chatPanel.getBoundingClientRect().height};
+  chatResize.setPointerCapture(event.pointerId);
+});
+chatResize.addEventListener("pointermove", event => {
+  if (chatDrag && chatDrag.id === event.pointerId) {
+    resizeChat(chatDrag.height + chatDrag.y - event.clientY);
+  }
+});
+chatResize.addEventListener("lostpointercapture", () => { chatDrag = undefined; });
+chatResize.addEventListener("keydown", event => {
+  const {min, max} = chatHeightBounds();
+  const height = chatPanel.getBoundingClientRect().height;
+  const heights = {ArrowUp: height + 32, ArrowDown: height - 32, Home: min, End: max};
+  if (!Object.hasOwn(heights, event.key)) return;
+  event.preventDefault();
+  resizeChat(heights[event.key]);
+});
+window.addEventListener("resize", updateChatResize);
 
 function openChat() {
   if (chatPanel.open) return;
   chatPanel.show();
+  updateChatResize();
   chatLauncher.setAttribute("aria-expanded", "true");
   const focusTarget = sending ? document.querySelector("#chat-close") : textField;
   focusTarget.focus({preventScroll: true});
@@ -31,7 +79,8 @@ function openChat() {
 chatLauncher.addEventListener("click", openChat);
 chatPanel.addEventListener("close", () => {
   chatLauncher.setAttribute("aria-expanded", "false");
-  chatLauncher.focus({preventScroll: true});
+  if (chatPanel.returnValue !== "catalog") chatLauncher.focus({preventScroll: true});
+  chatPanel.returnValue = "";
 });
 chatPanel.addEventListener("keydown", event => {
   if (event.key === "Escape") {
@@ -108,8 +157,7 @@ function renderDraft() {
   updateSend();
 }
 
-function appendMessage({id, text, attachments: messageAttachments = [], role}) {
-  if (id != null && shownMessages.has(id)) return;
+function renderMessage({text, attachments: messageAttachments = [], role, sources = []}) {
   const assistant = role === "assistant";
   const message = document.createElement("article");
   message.className = assistant ? "message assistant" : "message";
@@ -125,9 +173,106 @@ function appendMessage({id, text, attachments: messageAttachments = [], role}) {
     group.append(...messageAttachments.map(selection => attachmentView(selection.kind, selection, false)));
     message.append(group);
   }
+  if (sources.length) {
+    const section = document.createElement("details");
+    section.className = "message-sources";
+    const heading = document.createElement("summary");
+    heading.textContent = "Источники";
+    const list = document.createElement("ul");
+    const shownSources = new Set();
+    for (const source of sources) {
+      const label = source.kind === "book" ? `${source.title} · ${source.filename}, стр. ${source.page}`
+        : source.art ? `${source.title} · артикул ${source.art}` : source.title;
+      const catalogId = source.kind === "catalog" && source.razdel_id;
+      const key = catalogId ? `catalog:${catalogId}` : label;
+      if (shownSources.has(key)) continue;
+      shownSources.add(key);
+      const item = document.createElement("li");
+      if (catalogId) {
+        const link = document.createElement("a");
+        link.href = `/catalog/#razdel_${encodeURIComponent(catalogId)}`;
+        link.textContent = label;
+        link.addEventListener("click", event => {
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          chatPanel.close("catalog");
+          if (window.location.hash === link.hash) openCatalogAnchor();
+          else window.location.hash = link.hash;
+        });
+        item.append(link);
+      } else {
+        item.textContent = label;
+      }
+      list.append(item);
+    }
+    section.append(heading, list);
+    message.append(section);
+  }
+  return message;
+}
+
+function updateTurnsToggle() {
+  const anyOpen = Array.from(chatTurns.values()).some(turn => turn.open);
+  toggleAllTurns.disabled = chatTurns.size === 0;
+  toggleAllTurns.textContent = anyOpen ? "Свернуть все" : "Развернуть все";
+}
+
+toggleAllTurns.addEventListener("click", () => {
+  const open = !Array.from(chatTurns.values()).some(turn => turn.open);
+  for (const turn of chatTurns.values()) turn.open = open;
+  updateTurnsToggle();
+});
+
+function renderTurn(question, answer, open = false) {
+  const id = question ? question.id : answer.id;
+  const turn = document.createElement("details");
+  turn.className = "chat-turn";
+  turn.open = open;
+  turn.addEventListener("toggle", updateTurnsToggle);
+
+  const questionText = question ? question.text.trim() : "";
+  const files = question && question.attachments ? question.attachments : [];
+  const title = questionText || files.map(file => types[file.kind].label).join(" и ")
+    || (question ? "Сообщение" : "Ответ");
+  const summary = document.createElement("summary");
+  const preview = document.createElement("span");
+  preview.className = "chat-turn-preview";
+  preview.textContent = questionText || (answer && answer.text) || title;
+  const fullTitle = document.createElement("span");
+  fullTitle.className = "chat-turn-question";
+  fullTitle.textContent = title;
+  summary.append(preview, fullTitle);
+
+  const body = document.createElement("div");
+  body.className = "chat-turn-body";
+  if (files.length) body.append(renderMessage({...question, text: ""}));
+  if (answer) {
+    body.append(renderMessage(answer));
+  } else {
+    const pending = document.createElement("p");
+    pending.className = "chat-turn-unanswered";
+    pending.textContent = "Ответ ещё не получен.";
+    body.append(pending);
+  }
+  turn.append(summary, body);
+
+  const previous = chatTurns.get(id);
+  if (previous) previous.replaceWith(turn);
+  else conversation.append(turn);
+  chatTurns.set(id, turn);
   emptyChat.hidden = true;
-  conversation.append(message);
-  if (id != null) shownMessages.add(id);
+  return turn;
+}
+
+function renderHistory(messages) {
+  const questionIds = new Set(messages.filter(message => message.role === "user").map(message => message.id));
+  const replies = new Map(messages.filter(message => questionIds.has(message.reply_to_message_id))
+    .map(message => [message.reply_to_message_id, message]));
+  for (const message of messages) {
+    if (message.role === "user") renderTurn(message, replies.get(message.id));
+    else if (!questionIds.has(message.reply_to_message_id)) renderTurn(null, message);
+  }
+  updateTurnsToggle();
   conversation.scrollTop = conversation.scrollHeight;
 }
 
@@ -142,7 +287,7 @@ async function loadHistory() {
     const response = await fetch("/api/chat/history", {cache: "no-store", signal: controller.signal});
     if (!response.ok) throw new Error("История недоступна");
     const result = await response.json();
-    result.messages.forEach(appendMessage);
+    renderHistory(result.messages);
     historyLoaded = true;
     showStatus("");
   } catch {
@@ -193,26 +338,26 @@ composer.addEventListener("submit", async event => {
   updateSend();
   showStatus("Отправляем запрос…");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 45000);
+  const timeout = window.setTimeout(() => controller.abort(), 120000);
   try {
     const response = await fetch(composer.action, {method: "POST", body, signal: controller.signal,
       headers: {"X-Chat-Request-Id": draftRequestId}});
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       const message = response.status === 413 ? "Размер вложений превышает лимит сервера."
-        : typeof error.detail === "string" && response.status < 500 ? error.detail : "Не удалось отправить запрос.";
+        : typeof error.detail === "string" ? error.detail : "Не удалось отправить запрос.";
       showStatus(`${message} Черновик сохранён.`, true);
       return;
     }
     const reply = await response.json();
-    appendMessage(reply.message);
+    const turn = renderTurn(reply.message, reply.assistant, true);
+    updateTurnsToggle();
+    turn.scrollIntoView({block: "start"});
     for (const [kind] of pending) removeFile(kind);
     textField.value = "";
     draftRequestId = undefined;
     renderDraft();
-    const answered = typeof reply.answer === "string" && reply.answer.trim();
-    if (answered) appendMessage({text: reply.answer, role: "assistant"});
-    showStatus(answered ? "" : "Сообщение сохранено. Поиск пока не подключён.");
+    showStatus("");
   } catch (problem) {
     const message = problem.name === "AbortError" ? "Сервер не ответил вовремя." : "Не удалось получить ответ от сервера.";
     showStatus(`${message} Черновик сохранён.`, true);
@@ -221,6 +366,6 @@ composer.addEventListener("submit", async event => {
     sending = false;
     fields.disabled = false;
     updateSend();
-    if (chatPanel.open && chatPanel.contains(document.activeElement)) textField.focus({preventScroll: true});
+    if (chatPanel.open && composer.contains(document.activeElement)) textField.focus({preventScroll: true});
   }
 });

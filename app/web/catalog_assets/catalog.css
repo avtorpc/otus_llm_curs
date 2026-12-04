@@ -18,6 +18,12 @@ h1 { margin: 0 0 1.5rem; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
 .catalog-tree summary:focus-visible { outline: 2px solid #215847; outline-offset: -2px; }
 .catalog-tree li > span { display: inline-block; padding: .3rem; overflow-wrap: anywhere; }
 .catalog-tree li[data-type="t"] code { color: #435b51; overflow-wrap: anywhere; }
+.catalog-tree .catalog-selection:not(:has(> details)), .catalog-tree .catalog-selection > details > summary {
+  background: #e6efe8;
+  border-radius: .35rem;
+  outline: 2px solid #215847;
+  outline-offset: -2px;
+}
 .catalog-message { margin: .6rem 0; }
 .gallery-link { position: absolute; inset-block-start: .2rem; inset-inline-end: .1rem; display: grid; width: 2.1rem; height: 2.1rem; place-items: center; border-radius: .35rem; color: #215847; }
 .gallery-link:hover { background: #e6efe8; }
