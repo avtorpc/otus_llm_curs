@@ -16,6 +16,7 @@ from starlette.datastructures import UploadFile
 
 from chat_pipeline import process_chat
 from chat_reasoning import ChatProcessingError
+from chat_retrieval import SEARCH_STRATEGIES
 
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -31,7 +32,7 @@ MEDIA_TYPES = {
               ".ogg": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".webm": "audio/webm"},
 }
 MESSAGE_QUERY = """
-    SELECT m.id, m.role, m.text, m.created_at, run.message_id AS reply_to_message_id,
+    SELECT m.id, m.role, m.text, m.created_at, m.search_strategy, run.message_id AS reply_to_message_id,
            COALESCE(run.sources, '[]'::jsonb) AS sources,
            COALESCE((SELECT jsonb_agg(jsonb_build_object(
                'id', a.id, 'kind', a.kind, 'filename', a.filename, 'media_type', a.media_type,
@@ -116,7 +117,7 @@ def parse_attachments(form):
     return files
 
 
-def save_message(token, request_id, text, files):
+def save_message(token, request_id, text, files, strategy="cascade"):
     written = []
     committing = False
     try:
@@ -126,9 +127,9 @@ def save_message(token, request_id, text, files):
             existing = db.execute(MESSAGE_QUERY + " AND m.request_id = %s", (conversation, request_id)).fetchone()
             if existing:
                 return existing, new_token
-            message_id = db.execute("""INSERT INTO chat.messages (conversation_id, request_id, role, text)
-                                       VALUES (%s, %s, 'user', %s) RETURNING id""",
-                                    (conversation, request_id, text)).fetchone()["id"]
+            message_id = db.execute("""INSERT INTO chat.messages (conversation_id, request_id, role, text, search_strategy)
+                                       VALUES (%s, %s, 'user', %s, %s) RETURNING id""",
+                                    (conversation, request_id, text, strategy)).fetchone()["id"]
             for kind, upload, filename, suffix, media_type in files:
                 attachment_id = uuid4()
                 storage_name = f"{attachment_id.hex}{suffix}"
@@ -165,10 +166,13 @@ async def submit_message(request: Request, response: Response):
         request_id = UUID(request_id) if request_id else uuid4()
     except ValueError:
         raise HTTPException(422, "Некорректный идентификатор сообщения.") from None
-    async with request.form(max_files=2, max_fields=1, max_part_size=32 * 1024) as form:
+    async with request.form(max_files=2, max_fields=2, max_part_size=32 * 1024) as form:
         keys = [key for key, _ in form.multi_items()]
-        if set(keys) - {"text", "image", "audio"} or len(set(keys)) != len(keys):
+        if set(keys) - {"text", "image", "audio", "search_strategy"} or len(set(keys)) != len(keys):
             raise HTTPException(422, "Укажите текст, одно фото и один аудиофайл.")
+        strategy = form.get("search_strategy", "cascade")
+        if strategy not in SEARCH_STRATEGIES:
+            raise HTTPException(422, "Неизвестный режим поиска.")
         text = form.get("text", "")
         if not isinstance(text, str) or "\0" in text:
             raise HTTPException(422, "Некорректный текст сообщения.")
@@ -176,7 +180,7 @@ async def submit_message(request: Request, response: Response):
         files = parse_attachments(form)
         if not text and not files:
             raise HTTPException(422, "Введите текст или добавьте вложение.")
-        message, token = await run_in_threadpool(save_message, request.cookies.get(COOKIE_NAME), request_id, text, files)
+        message, token = await run_in_threadpool(save_message, request.cookies.get(COOKIE_NAME), request_id, text, files, strategy)
     try:
         assistant = await run_in_threadpool(process_chat, message, UPLOAD_DIR)
     except ChatProcessingError as error:

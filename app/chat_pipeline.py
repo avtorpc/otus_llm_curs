@@ -33,7 +33,7 @@ def process_chat(message, upload_dir):
             raise ChatProcessingError("Сообщение ещё обрабатывается. Повторите попытку позже.", 409)
         prior = db.execute("SELECT * FROM chat.search_runs WHERE message_id = %s", (message_id,)).fetchone()
         if prior and prior["status"] == "succeeded":
-            answer = db.execute("SELECT id, role, text, created_at FROM chat.messages WHERE id = %s",
+            answer = db.execute("SELECT id, role, text, created_at, search_strategy FROM chat.messages WHERE id = %s",
                                 (prior["answer_message_id"],)).fetchone()
             return {**answer, "sources": prior["sources"]}
 
@@ -60,7 +60,7 @@ def respond(db, message, upload_dir, transcript):
     message_id = message["id"]
     conversation = db.execute("SELECT conversation_id FROM chat.messages WHERE id = %s", (message_id,)).fetchone()["conversation_id"]
     files = db.execute("SELECT kind, storage_name FROM chat.attachments WHERE message_id = %s", (message_id,)).fetchall()
-    paths = {file["kind"]: upload_dir / file["storage_name"] for file in files}
+    paths = {file["kind"]: path for file in files if (path := upload_dir / file["storage_name"]).is_file()}
     if "audio" in paths and not transcript:
         transcript = transcribe_audio(paths["audio"])
         db.execute("UPDATE chat.search_runs SET transcript = %s, updated_at = now() WHERE message_id = %s",
@@ -68,7 +68,8 @@ def respond(db, message, upload_dir, transcript):
 
     history = previous_context(db, conversation, message_id)
     image_path = paths.get("image")
-    request = {"text": message["text"], "transcript": transcript or "", "has_photo": image_path is not None}
+    request = {"text": message["text"], "transcript": transcript or "",
+               "has_photo": image_path is not None, "has_audio": "audio" in paths}
     decision = choose_route(request, history)
     db.execute("UPDATE chat.search_runs SET route = %s, updated_at = now() WHERE message_id = %s", (decision.route, message_id))
     bundle_id = None
@@ -78,7 +79,7 @@ def respond(db, message, upload_dir, transcript):
         known_ids = {source["razdel_id"] for item in history for source in item["sources"] if source.get("razdel_id")}
         references = [rid for rid in decision.reference_ids if rid in known_ids]
         photo_only = image_path is not None and not (request["text"] or request["transcript"])
-        bundle_id, evidence = retrieve(db, decision, image_path, photo_only, references)
+        bundle_id, evidence = retrieve(db, decision, image_path, photo_only, references, message["search_strategy"])
         if photo_only and not evidence:
             text = "В текущем каталоге не нашлось похожих покрытий по этому фото."
             used = set()
@@ -96,9 +97,9 @@ def respond(db, message, upload_dir, transcript):
                    for source in evidence if source["id"] in used]
 
     with db.transaction():
-        answer = db.execute("""INSERT INTO chat.messages (conversation_id, role, text)
-                               VALUES (%s, 'assistant', %s) RETURNING id, role, text, created_at""",
-                            (conversation, text)).fetchone()
+        answer = db.execute("""INSERT INTO chat.messages (conversation_id, role, text, search_strategy)
+                               VALUES (%s, 'assistant', %s, %s) RETURNING id, role, text, created_at, search_strategy""",
+                            (conversation, text, message["search_strategy"])).fetchone()
         db.execute("""UPDATE chat.search_runs SET status = 'succeeded', answer_message_id = %s,
                       catalog_job_id = %s, sources = %s, error = NULL, updated_at = now() WHERE message_id = %s""",
                    (answer["id"], bundle_id, Jsonb(sources), message_id))

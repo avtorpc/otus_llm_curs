@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS chat.messages (
 
 CREATE INDEX IF NOT EXISTS chat_messages_conversation_idx ON chat.messages (conversation_id, id);
 
+ALTER TABLE chat.messages ADD COLUMN IF NOT EXISTS search_strategy text NOT NULL DEFAULT 'cascade'
+    CHECK (search_strategy IN ('cascade', 'parallel'));
+
 CREATE TABLE IF NOT EXISTS chat.attachments (
     id uuid PRIMARY KEY,
     message_id bigint NOT NULL REFERENCES chat.messages (id),

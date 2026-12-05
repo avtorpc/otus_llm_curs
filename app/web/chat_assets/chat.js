@@ -1,6 +1,7 @@
 const chatPanel = document.querySelector("#catalog-chat");
 const chatLauncher = document.querySelector("#chat-launcher");
 const chatResize = document.querySelector("#chat-resize");
+const searchStrategyButton = document.querySelector("#chat-search-strategy");
 const toggleAllTurns = document.querySelector("#chat-toggle-all");
 const composer = document.querySelector("#composer");
 const fields = document.querySelector("#draft-fields");
@@ -19,8 +20,33 @@ let sending = false;
 let loadingHistory = false;
 let historyLoaded = false;
 let draftRequestId;
+const searchStrategies = [
+  ["cascade", "Каскадный поиск"],
+  ["parallel", "Параллельный поиск"],
+];
+const searchStrategyStorageKey = "flooring-chat-search-strategy";
+let searchStrategyIndex = 0;
 const chatTurns = new Map();
 let chatDrag;
+
+try {
+  const saved = localStorage.getItem(searchStrategyStorageKey);
+  searchStrategyIndex = Math.max(0, searchStrategies.findIndex(([id]) => id === saved));
+} catch {
+  // Storage may be disabled in the browser.
+}
+searchStrategyButton.textContent = searchStrategies[searchStrategyIndex][1];
+searchStrategyButton.addEventListener("click", () => {
+  searchStrategyIndex = (searchStrategyIndex + 1) % searchStrategies.length;
+  const [id, label] = searchStrategies[searchStrategyIndex];
+  searchStrategyButton.textContent = label;
+  try {
+    localStorage.setItem(searchStrategyStorageKey, id);
+  } catch {
+    // The current selection still applies to this page.
+  }
+  draftRequestId = undefined;
+});
 
 function chatHeightBounds() {
   const {minHeight, maxHeight} = getComputedStyle(chatPanel);
@@ -330,10 +356,12 @@ composer.addEventListener("submit", async event => {
   const pending = Array.from(attachments);
   const body = new FormData();
   if (text) body.append("text", text);
+  body.append("search_strategy", searchStrategies[searchStrategyIndex][0]);
   for (const [kind, selection] of pending) body.append(kind, selection.file);
   if (!draftRequestId) draftRequestId = crypto.randomUUID();
 
   sending = true;
+  searchStrategyButton.disabled = true;
   fields.disabled = true;
   updateSend();
   showStatus("Отправляем запрос…");
@@ -364,6 +392,7 @@ composer.addEventListener("submit", async event => {
   } finally {
     window.clearTimeout(timeout);
     sending = false;
+    searchStrategyButton.disabled = false;
     fields.disabled = false;
     updateSend();
     if (chatPanel.open && composer.contains(document.activeElement)) textField.focus({preventScroll: true});

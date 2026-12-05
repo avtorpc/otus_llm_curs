@@ -7,7 +7,9 @@
 .chat-resize span { width: 1.8rem; height: .6rem; border-block: 2px solid #718a7c; }
 .chat-resize:hover, .chat-resize:active { background: #eaf2ec; }
 .chat-resize:focus-visible { outline: 2px solid #215847; outline-offset: -3px; border-radius: .65rem; }
-.chat-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; padding: .3rem clamp(.8rem, 3vw, 1.5rem) 1rem; border-bottom: 1px solid #d5ddd7; }
+.chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .55rem; padding: .3rem clamp(.8rem, 3vw, 1.5rem) 1rem; border-bottom: 1px solid #d5ddd7; }
+.chat-header form { margin-inline-start: auto; }
+.chat #chat-search-strategy { background: #eaf2ec; color: #215847; font-weight: 650; }
 .chat .conversation { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .85rem; padding: 1rem clamp(.8rem, 3vw, 1.5rem); }
 .chat .empty { max-width: 38ch; margin: auto; padding: 1rem 0; color: #465e53; text-align: center; }
 .chat-turn { flex: 0 0 auto; min-width: 0; background: rgb(53 120 90 / .10); border: 1px solid rgb(53 120 90 / .20); border-radius: .7rem; overflow-wrap: anywhere; }
